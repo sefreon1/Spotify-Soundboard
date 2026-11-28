@@ -76,7 +76,9 @@ Client ID och inloggning sparas på enheten. Du behöver bara göra det här en 
 
 - **▶ SPELA** spelar låten med ramen. **■ STOPP** stoppar. **↘ FADE** tonar ut (se begränsningar nedan).
 - Tryck på en **grön** eller **röd** låt för att spela den. Tryck på en **blå** låt för att stoppa den.
-- **↺ Alla gröna** gör alla låtar i den flik du står på gröna igen. När du byter flik blir alla låtar i den fliken gröna.
+- **↺ Alla gröna** gör de låtar du ser på skärmen (aktuell flik, med aktuellt filter) gröna igen. Spelade låtar förblir röda när du byter flik eller filter.
+- **⏭ Auto: På/Av** startar nästa låt automatiskt när en låt är slut. Nästa låt är den som har vit ram på skärmen (alltså enligt aktuell flik och filter). Låtar som startats med snabbknapparna går inte vidare automatiskt.
+- **Snabbknapparna MÅL, UTVIS och SPELSTOPP** (ovanför SPELA) spelar nästa ospelade låt med den flaggan, oavsett vilken flik eller vilket filter du står i. Spelad låt blir röd, och nästa tryck spelar nästa låt med flaggan. Är alla spelade börjar de om från den första.
 - **⏱ Sätt cue här** sparar nuvarande position i låten som startpunkt.
 
 **Flaggor och filter**

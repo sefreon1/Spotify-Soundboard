@@ -128,6 +128,11 @@ body.edit .pad.next::after{content:"NÄSTA ✎"}
 
 /* ---------- Dock: Spela / Stopp / Fade ---------- */
 .dock{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0b1120cc,#070a12f2);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
+.qdock{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:8px 12px 0;background:#0b1120cc}
+.qb{height:50px;border-radius:14px;font-weight:900;font-size:16px;letter-spacing:.03em;color:#10131c;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 6px 18px -10px #000, inset 0 1px 0 #ffffff66;transition:transform .08s,filter .15s;min-width:0}
+.qb:active{transform:scale(.96);filter:brightness(1.15)}
+.qb small{font-size:10px;font-weight:700;opacity:.7;letter-spacing:0}
+.chip.on{background:#1d4ed8;border-color:#60a5fa;color:#fff}
 .big{height:68px;border-radius:18px;font-weight:900;font-size:19px;letter-spacing:.03em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:0 8px 24px -10px #000, inset 0 1px 0 #ffffff55;transition:transform .08s,filter .15s;min-width:0}
 .big:active{transform:scale(.96);filter:brightness(1.15)}
 .big small{font-size:11px;font-weight:700;opacity:.75;letter-spacing:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
@@ -171,12 +176,18 @@ code{background:#080c16;border:1px solid var(--line);border-radius:6px;padding:2
 <nav class="tabs" id="tabs"></nav>
 <div class="tools">
   <button class="chip reset" id="bReset">↺ Alla gröna</button>
+  <button class="chip" id="bAuto">⏭ Auto: Av</button>
   <button class="chip" id="bCue">⏱ Sätt cue här</button>
   <button class="chip" id="bEdit">✎ Redigera</button>
   <div class="legend"><span class="g">Redo</span><span class="b">Spelas</span><span class="r">Spelad</span></div>
 </div>
 <div class="brush" id="brush"></div>
 <main><div class="grid" id="grid"></div></main>
+<div class="qdock" id="qdock">
+  <button class="qb" id="qMal" data-tag="mal">⚽ MÅL<small></small></button>
+  <button class="qb" id="qUtvis" data-tag="utvis">UTVIS<small></small></button>
+  <button class="qb" id="qStopp" data-tag="spelstopp">SPELSTOPP<small></small></button>
+</div>
 <div class="dock">
   <button class="big play" id="bPlay">▶ SPELA<small id="nextLbl">—</small></button>
   <button class="big stop" id="bStop">■ STOPP</button>
@@ -368,7 +379,7 @@ const S={
   deviceId:LS.get('sb_device',''),
   tab:LS.get('sb_tab',0), tabEdit:-1,
   playingIdx:-1, playingUri:'', nextIdx:-1, played:new Set(),
-  startPos:0, startedAt:0, durs:{}, seq:0, restoreVol:null, muteVol:null, muteSeq:0,
+  startPos:0, startedAt:0, durs:{}, seq:0, restoreVol:null, muteVol:null, muteSeq:0, auto:LS.get('sb_auto',false)===true||LS.get('sb_auto',false)==='true', quick:false, lastRegular:-1,
   edit:false, pollTimer:null, endTimer:null, cueIdx:-1
 };
 
@@ -416,7 +427,7 @@ const getTabName=t=>((S.tabNames[S.filter]||[])[t]||'').trim();
 function setFilter(k){
   S.filter=k; LS.set('sb_filter',k);
   S.tab=0; LS.set('sb_tab',0);
-  computeView(); resetTab();
+  computeView(); resetNext(); refresh();
   renderFilters(); renderTabs(); renderGrid();
 }
 
@@ -650,14 +661,16 @@ function onPad(i){
   if(i===S.playingIdx){ stopNow(); return; }   // spelas -> stoppa
   playIndex(i);                                // grön eller röd -> spela
 }
-async function playIndex(i){
+async function playIndex(i,quick){
   const tr=S.tracks[i]; if(!tr) return;
   const cue=S.cues[tr.uri]||0;
   if(S.playingIdx>=0&&S.playingIdx!==i) S.played.add(S.playingIdx);
   S.played.delete(i);
   S.playingIdx=i; S.playingUri=tr.uri; S.seq++;
   S.startPos=cue; S.startedAt=performance.now();
-  S.nextIdx=computeNext(i,curSlice(),S.played,S.playingIdx);
+  S.quick=!!quick;
+  if(!quick){ S.lastRegular=i; S.nextIdx=computeNext(i,curSlice(),S.played,S.playingIdx); }
+  else S.nextIdx=validNext();
   setNow(tr.name,tr.artist+(cue?' · start '+fmtMs(cue):''));
   refresh();
   const t0=performance.now(), mySeq=S.seq;
@@ -677,7 +690,7 @@ async function playIndex(i){
     startPoll();
     clearTimeout(S.endTimer);
     const d=durOf(i);
-    if(d) S.endTimer=setTimeout(pollOnce,Math.max(1000,d-cue)+700);
+    if(d) scheduleEnd(Math.max(1000,d-cue-300));
   }catch(e){
     if(S.playingIdx===i){ S.playingIdx=-1; S.playingUri=''; resetNext(); refresh(); }
     handleErr(e);
@@ -699,6 +712,48 @@ async function ensureCue(i,cue,seq){
       return;
     }
   }catch(e){}
+}
+// Nästa låt på skärmen (aktuell flik/filter). Behåller redan vald "nästa" om den fortfarande är giltig.
+function validNext(){
+  const n=S.nextIdx, sl=curSlice();
+  if(n>=0&&sl.includes(n)&&!S.played.has(n)&&n!==S.playingIdx) return n;
+  return computeNext(S.lastRegular,sl,S.played,S.playingIdx);
+}
+function scheduleEnd(ms){ clearTimeout(S.endTimer); S.endTimer=setTimeout(endTick,ms); }
+// Körs strax före låtens slut: starta nästa (om Auto är på) eller stoppa, så Spotify inte hinner gå vidare på egen hand.
+async function endTick(){
+  if(S.playingIdx<0) return;
+  const seq=S.seq;
+  try{
+    const p=await api('GET','/me/player');
+    if(seq!==S.seq||S.playingIdx<0) return;
+    if(!p||!p.item||!p.is_playing){ markEnded(); stopPoll(); return; }
+    const same=p.item.uri===S.playingUri||(p.item.linked_from&&p.item.linked_from.uri===S.playingUri);
+    if(!same){ await pollOnce(); return; }
+    const d=durOf(S.playingIdx)||p.item.duration_ms||0;
+    const rem=d-(p.progress_ms||0);
+    if(d&&rem>1800){                                   // inte slut än (t.ex. efter paus/seek)
+      S.startPos=p.progress_ms||0; S.startedAt=performance.now();
+      scheduleEnd(Math.max(800,rem-300)); return;
+    }
+    if(S.auto&&!S.quick){
+      const nx=validNext();
+      if(nx>=0){ await playIndex(nx); return; }
+      toast('Sista låten – inga fler ospelade på skärmen');
+    }
+    try{ await api('PUT','/me/player/pause'+devQ(true)); }catch(e){}
+    markEnded(); stopPoll();
+  }catch(e){ if(e.status===429) stopPoll(); }
+}
+// Snabbknapp: spela nästa ospelade låt med flaggan, oavsett flik/filter. Spelade blir röda; när alla är spelade börjar listan om.
+function playQuick(tag){
+  const all=S.tracks.map((t,i)=>i).filter(i=>S.tags[S.tracks[i].uri]===tag);
+  const td=tagDef(tag);
+  if(!all.length){ toast('Inga låtar flaggade som '+td.l,true); return; }
+  let cand=all.filter(i=>!S.played.has(i)&&i!==S.playingIdx);
+  if(!cand.length){ all.forEach(i=>{ if(i!==S.playingIdx) S.played.delete(i); }); cand=all.filter(i=>i!==S.playingIdx); toast('Alla '+td.l+'-låtar var spelade – börjar om'); }
+  if(!cand.length) cand=all;
+  playIndex(cand[0],true);
 }
 function playNext(){
   if(S.nextIdx<0){ toast('Alla låtar här är spelade. Tryck ↺ Alla gröna.',true); return; }
@@ -762,7 +817,9 @@ async function pollOnce(){
       }
       if(!p||!p.item||!p.is_playing){
         if(!nearEnd) toast('Spotify slutade spela efter '+fmtS(elapsed)+' ('+(!p?'ingen uppspelning':(!p.item?'inget spår':'pausad'))+')',true);
-        markEnded(); stopPoll(); return;
+        const q=S.quick; markEnded(); stopPoll();
+        if(nearEnd&&S.auto&&!q){ const nx=validNext(); if(nx>=0) playIndex(nx); }
+        return;
       }
     }
     // Samma låt? Spotify kan rapportera en motsvarande version (relinking) med ett annat id: det är inte ett byte.
@@ -772,7 +829,8 @@ async function pollOnce(){
       if(idx>=0&&!nearEnd){                           // någon startade en annan låt från listan i Spotify
         S.played.add(S.playingIdx); S.playingIdx=idx; S.playingUri=p.item.uri; S.played.delete(idx); refresh();
       } else if(nearEnd){                             // vår låt är slut och Spotify gick vidare på egen hand
-        markEnded(); stopPoll();
+        const q=S.quick; markEnded(); stopPoll();
+        if(S.auto&&!q){ const nx=validNext(); if(nx>=0){ playIndex(nx); return; } }
         try{ await api('PUT','/me/player/pause'+devQ(true)); }catch(e){}
         return;
       } else {
@@ -784,7 +842,7 @@ async function pollOnce(){
     S.startPos=p.progress_ms||0; S.startedAt=performance.now();
     clearTimeout(S.endTimer);
     const d=durOf(S.playingIdx);
-    if(d) S.endTimer=setTimeout(pollOnce,Math.max(800,d-S.startPos)+700);
+    if(d) scheduleEnd(Math.max(800,d-S.startPos-300));
   }catch(e){ if(e.status===429) stopPoll(); }
 }
 
@@ -900,7 +958,7 @@ function renderTabs(){
     b.onclick=()=>{
       if(S.edit){ openTabName(t); return; }       // i redigeringsläge: döp fliken
       S.tab=t; LS.set('sb_tab',t);
-      resetTab();                                  // byter man flik blir alla låtar gröna
+      resetNext();                                 // spelade låtar förblir röda; nästa räknas om för den här fliken
       renderTabs(); renderGrid(); refresh();
     };
     nav.appendChild(b);
@@ -937,6 +995,12 @@ function refresh(){
   });
   const nt=S.tracks[S.nextIdx];
   $('nextLbl').textContent=nt?('Nästa: '+nt.name):(S.view.length?'Alla spelade':'Inga låtar');
+  document.querySelectorAll('.qb').forEach(b=>{
+    const tag=b.dataset.tag, td=tagDef(tag), all=S.tracks.map((t,i)=>i).filter(i=>S.tags[S.tracks[i].uri]===tag);
+    const left=all.filter(i=>!S.played.has(i)&&i!==S.playingIdx).length;
+    b.style.background=td?td.c:'#475569'; b.querySelector('small').textContent=all.length?(left+' kvar'):'inga låtar';
+  });
+  $('bAuto').textContent='⏭ Auto: '+(S.auto?'På':'Av'); $('bAuto').classList.toggle('on',S.auto);
   $('hdr').classList.toggle('live',S.playingIdx>=0);
   const pt=S.playingIdx>=0?tabOfIdx(S.playingIdx):-1;
   document.querySelectorAll('.tab').forEach(b=>{
@@ -955,8 +1019,10 @@ function updateLoginState(){
 $('bPlay').onclick=playNext;
 $('bStop').onclick=stopNow;
 $('bFade').onclick=fadeStop;
-$('bReset').onclick=()=>{ resetTab(); toast('Alla låtar på flik '+(S.tab+1)+' är gröna'); };
+$('bReset').onclick=()=>{ resetTab(); toast('Låtarna på skärmen är gröna igen'); };
 $('bCue').onclick=setCueHere;
+$('bAuto').onclick=()=>{ S.auto=!S.auto; LS.set('sb_auto',S.auto); refresh(); toast(S.auto?'Auto på: nästa låt startar när låten är slut':'Auto av'); };
+document.querySelectorAll('.qb').forEach(b=>b.onclick=()=>{ if(!S.edit) playQuick(b.dataset.tag); });
 $('bEdit').onclick=()=>{
   S.edit=!S.edit; document.body.classList.toggle('edit',S.edit); $('bEdit').classList.toggle('on',S.edit);
   if(S.edit){ renderBrush(); toast('Redigera: välj vad en tryckning på en låt ska göra. Tryck en flik för att döpa den.'); }
