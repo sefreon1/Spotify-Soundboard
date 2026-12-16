@@ -108,7 +108,7 @@ Cue-punkter, flaggor och flik-namn sparas **separat för varje spellista** på e
 
 ## Nytt: snabbare cue, Auto, snabbknappar och lokala låtar
 
-- **Cue med skrubbning:** gå in i **✎ Redigera**, välj **Ställ in cue** och tryck på låten. Tryck **▶ Lyssna**, dra i reglaget (du hör var du är medan du drar) och tryck **✓ Sätt cue här** där låten ska starta. Finjustera med −5 s, −1 s, −0,1 och +0,1, +1 s, +5 s. **▶ Provkör från cue** startar från den sparade cue-punkten. Den gröna markeringen i reglaget visar var cue ligger. Du kan också skriva tiden för hand.
+- **Cue:** gå in i **✎ Redigera**, välj **Ställ in cue** och tryck på låten. Dra i reglaget (du hör medan du drar, och musiken stannar när du släpper) och tryck **Set Cue** ungefär där låten ska starta. Justera sedan med pilarna **◀ ▶** (0,1 sekund per tryck, håll inne för att repetera, piltangenterna fungerar också): efter varje steg hör du ungefär en sekund fram till cue och sedan stannar musiken. Tryck **Save Cue** när det låter rätt. För lokala låtar visas en ljudkurva med bas i orange.
 - **⏭ Auto: På/Av** startar nästa låt när en låt är slut. Nästa låt är den med vit ram, alltså enligt aktuell flik och filter. Låtar från snabbknapparna går inte vidare automatiskt.
 - **Spelade låtar** förblir röda när du byter flik eller filter. **↺ Alla gröna** gör bara de låtar du ser på skärmen gröna igen.
 - **Snabbknapparna MÅL, UTVIS och SPELSTOPP** (ovanför SPELA) spelar nästa ospelade låt med den flaggan, oavsett vilken flik eller vilket filter du står i. Är alla spelade börjar de om från den första.
