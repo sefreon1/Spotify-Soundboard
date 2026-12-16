@@ -274,6 +274,8 @@ code{background:#080c16;border:1px solid var(--line);border-radius:6px;padding:2
   <h2 id="cTitle">Cue</h2>
   <div class="small" id="cSub"></div>
   <div class="pvtime" id="pvTime">0:00.0 <small>/ 0:00</small></div>
+  <canvas id="pvWave" style="display:none;width:100%;height:96px;border-radius:10px;background:#0a0f1c;touch-action:none"></canvas>
+  <div class="small" id="pvWaveNote" style="display:none"></div>
   <div class="pvwrap">
     <i class="pvmark" id="pvMark"></i>
     <input type="range" id="pvRange" min="0" max="1000" step="10" value="0">
@@ -966,7 +968,61 @@ function pvRender(){
   $('pvCue').textContent='Cue: '+(cue?fmtMs(cue):'ingen (låten startar från början)');
   if(cue&&dur){ mk.style.display='block'; const r=$('pvRange'), w=r.offsetWidth-24; mk.style.left=(12+w*cue/dur)+'px'; }
   else mk.style.display='none';
+  pvDrawWave();
   $('pvPlay').textContent=PV.playing?'⏸ Pausa':'▶ Lyssna';
+}
+/* Ljudkurva (bara lokala filer: Spotify ger inte åtkomst till själva ljudet) */
+S.wave={};
+async function computeWave(tr){
+  const id=tr.uri.slice(6);
+  if(S.wave[id]) return S.wave[id];
+  const rec=await idbGet(id); if(!rec||!rec.blob) throw new Error('fil saknas');
+  const ab=await rec.blob.arrayBuffer();
+  const AC=window.AudioContext||window.webkitAudioContext, ctx=new AC();
+  let buf; try{ buf=await ctx.decodeAudioData(ab); } finally{ try{ctx.close();}catch(e){} }
+  const ch=buf.numberOfChannels, len=buf.length, sr=buf.sampleRate, N=1000;
+  const d0=buf.getChannelData(0), d1=ch>1?buf.getChannelData(1):null;
+  const all=new Float32Array(N), bass=new Float32Array(N);
+  const alpha=1-Math.exp(-2*Math.PI*150/sr);       // enkelt lågpassfilter (~150 Hz) = bas
+  let y=0, bin=0, a=0, b=0, nextEdge=len/N, mx=0;
+  for(let k=0;k<len;k++){
+    const x=d1?(d0[k]+d1[k])/2:d0[k];
+    y+=alpha*(x-y);
+    const ax=Math.abs(x), ay=Math.abs(y);
+    if(ax>a) a=ax; if(ay>b) b=ay;
+    if(k+1>=nextEdge&&bin<N){ all[bin]=a; bass[bin]=b; if(a>mx) mx=a; bin++; a=0; b=0; nextEdge=len/N*(bin+1); }
+  }
+  if(mx>0) for(let i=0;i<N;i++){ all[i]/=mx; bass[i]/=mx; }
+  return (S.wave[id]={all,bass});
+}
+function pvDrawWave(){
+  const c=$('pvWave'); if(c.style.display==='none') return;
+  const tr=pvTr(), w=S.wave[tr&&tr.local?tr.uri.slice(6):'']; if(!w) return;
+  const dpr=window.devicePixelRatio||1, W=Math.max(10,Math.round(c.clientWidth*dpr)), H=Math.round(96*dpr);
+  if(c.width!==W||c.height!==H||!PV.img||PV.imgW!==W){
+    c.width=W; c.height=H;
+    const o=document.createElement('canvas'); o.width=W; o.height=H; const x=o.getContext('2d');
+    const mid=H/2, N=w.all.length;
+    for(let px=0;px<W;px++){
+      const i=Math.min(N-1,Math.floor(px/W*N));
+      const ha=w.all[i]*mid*0.95, hb=w.bass[i]*mid*0.95;
+      x.fillStyle='#4b6fae'; x.fillRect(px,mid-ha,1,Math.max(1,ha*2));
+      x.fillStyle='#ff9f1c'; x.fillRect(px,mid-hb,1,Math.max(1,hb*2));
+    }
+    PV.img=o; PV.imgW=W;
+  }
+  const g=c.getContext('2d'); g.clearRect(0,0,W,H); g.drawImage(PV.img,0,0);
+  const dur=PV.dur||1;
+  const cue=S.cues[tr.uri];
+  if(cue){ g.fillStyle='#2ee173'; g.fillRect(Math.round(cue/dur*W)-1,0,3*dpr,H); }
+  g.fillStyle='#fff'; g.fillRect(Math.round(PV.pos/dur*W)-1,0,2*dpr,H);
+}
+function pvWaveInit(tr){
+  const c=$('pvWave'), note=$('pvWaveNote'); PV.img=null;
+  if(!tr.local){ c.style.display='none'; note.style.display=''; note.textContent='Ljudkurva finns bara för lokala låtar. Spotify ger inte appen tillgång till själva ljudet.'; return; }
+  note.style.display=''; note.textContent='Laddar ljudkurva…'; c.style.display='none';
+  computeWave(tr).then(()=>{ if(pvTr()!==tr) return; c.style.display='block'; note.textContent='Blått = hela ljudet, orange = bas. Tryck eller dra i kurvan för att hoppa. Vit linje = var du är, grön = cue.'; pvDrawWave(); })
+   .catch(e=>{ note.textContent='Kunde inte läsa ljudkurvan ('+(e.message||e)+')'; });
 }
 function pvOpen(i){
   const tr=S.tracks[i]; if(!tr) return;
@@ -976,6 +1032,7 @@ function pvOpen(i){
   $('cTitle').textContent=tr.name; $('cSub').textContent=tr.artist;
   $('cIn').value=S.cues[tr.uri]?fmtMs(S.cues[tr.uri]):'';
   const r=$('pvRange'); r.max=PV.dur; r.value=PV.pos;
+  pvWaveInit(tr);
   $('cDel').style.display=tr.local?'':'none'; $('cDel').textContent='Ta bort låten';
   $('dCue').showModal();
   clearInterval(PV.timer); PV.timer=setInterval(pvTick,100);
@@ -1291,6 +1348,14 @@ $('pvSet').onclick=pvSetCue;
 $('pvFromCue').onclick=async()=>{ const tr=pvTr(); if(!tr) return; PV.pos=S.cues[tr.uri]||0; if(PV.playing) pvSeek(PV.pos,true); else await pvPlay(); };
 $('pvRange').addEventListener('input',e=>{ PV.drag=true; pvSeek(+e.target.value,false); if(!PV.playing&&!PV.busy) pvPlay(); });
 $('pvRange').addEventListener('change',e=>{ pvSeek(+e.target.value,true); PV.drag=false; });
+(()=>{
+  const c=$('pvWave'); let down=false;
+  const ms=e=>{ const r=c.getBoundingClientRect(); return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*PV.dur; };
+  c.addEventListener('pointerdown',e=>{ down=true; PV.drag=true; try{c.setPointerCapture(e.pointerId);}catch(_){} pvSeek(ms(e),false); if(!PV.playing&&!PV.busy) pvPlay(); });
+  c.addEventListener('pointermove',e=>{ if(down) pvSeek(ms(e),false); });
+  const up=e=>{ if(!down) return; down=false; pvSeek(ms(e),true); PV.drag=false; };
+  c.addEventListener('pointerup',up); c.addEventListener('pointercancel',()=>{ down=false; PV.drag=false; });
+})();
 $('pvFine').addEventListener('input',e=>{
   if(!PV.fine){ PV.fine=true; PV.fineBase=PV.pos; }
   pvSeek(PV.fineBase+(+e.target.value),false); if(!PV.playing&&!PV.busy) pvPlay();
