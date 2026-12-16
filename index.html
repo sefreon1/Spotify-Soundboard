@@ -955,7 +955,7 @@ function pvRender(){
   if(cue!=null&&dur){ mk.style.display='block'; const r=$('pvRange'), w=r.offsetWidth-24; mk.style.left=(12+w*cue/dur)+'px'; }
   else mk.style.display='none';
   pvDrawWave();
-  $('pvPlay').textContent=PV.playing?'⏸ Pausa':'▶ Lyssna';
+  $('pvPlay').textContent=PV.playing?'■ Stoppa':'▶ Lyssna';
 }
 /* Ljudkurva (bara lokala filer: Spotify ger inte åtkomst till själva ljudet) */
 S.wave={};
@@ -1340,7 +1340,11 @@ $('tIn').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault()
 $('cClose').onclick=pvClose;
 $('dCue').addEventListener('close',()=>{ if(PV.i>=0) pvStopQuiet(); });
 $('cDel').onclick=pvDelete;
-$('pvPlay').onclick=()=>{ PV.stopAt=null; if(PV.playing) pvPause(); else pvPlay(); };
+$('pvPlay').onclick=()=>{
+  PV.stopAt=null;
+  if(PV.playing){ pvPause(); if(PV.draft!=null){ PV.pos=PV.draft; PV.base=PV.pos; } pvRender(); }   // Stoppa: tillbaka till satt cue
+  else pvPlay();
+};
 $('pvSet').onclick=pvSetCue;
 $('pvSave').onclick=pvSave;
 $('pvRange').addEventListener('input',e=>{ PV.stopAt=null; PV.drag=true; pvSeek(+e.target.value,false); if(!PV.playing&&!PV.busy) pvPlay(); });
