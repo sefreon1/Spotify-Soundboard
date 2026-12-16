@@ -1023,7 +1023,7 @@ function pvWaveInit(tr){
   const c=$('pvWave'), note=$('pvWaveNote'); PV.img=null;
   if(!tr.local){ c.style.display='none'; note.style.display=''; note.textContent='Ljudkurva finns bara för lokala låtar. Spotify ger inte appen tillgång till själva ljudet.'; return; }
   note.style.display=''; note.textContent='Laddar ljudkurva…'; c.style.display='none';
-  computeWave(tr).then(()=>{ if(pvTr()!==tr) return; c.style.display='block'; note.textContent='Blått = hela ljudet, orange = bas. Tryck eller dra i kurvan för att hoppa. Vit linje = var du är, gul = där du hoppade (markering), grön = cue.'; pvDrawWave(); })
+  computeWave(tr).then(()=>{ if(pvTr()!==tr) return; c.style.display='block'; note.textContent='Blått = hela ljudet, orange = bas. Dra i kurvan eller reglagen: du hör medan du drar och musiken stannar när du släpper. Tryck sedan på Sätt cue. Vit linje = var du är, gul = där du hoppade (markering), grön = cue.'; pvDrawWave(); })
    .catch(e=>{ note.textContent='Kunde inte läsa ljudkurvan ('+(e.message||e)+')'; });
 }
 function pvOpen(i){
@@ -1352,20 +1352,20 @@ $('pvSet').onclick=()=>pvSetCue(false);
 $('pvSetNow').onclick=()=>pvSetCue(true);
 $('pvFromCue').onclick=async()=>{ const tr=pvTr(); if(!tr) return; PV.pos=S.cues[tr.uri]||0; if(PV.playing) pvSeek(PV.pos,true); else await pvPlay(); };
 $('pvRange').addEventListener('input',e=>{ PV.drag=true; pvSeek(+e.target.value,false); if(!PV.playing&&!PV.busy) pvPlay(); });
-$('pvRange').addEventListener('change',e=>{ pvSeek(+e.target.value,true); PV.drag=false; });
+$('pvRange').addEventListener('change',e=>{ pvSeek(+e.target.value,true); PV.drag=false; pvPause(); });   // släpper du reglaget stannar musiken där
 (()=>{
   const c=$('pvWave'); let down=false;
   const ms=e=>{ const r=c.getBoundingClientRect(); return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*PV.dur; };
   c.addEventListener('pointerdown',e=>{ down=true; PV.drag=true; try{c.setPointerCapture(e.pointerId);}catch(_){} pvSeek(ms(e),false); if(!PV.playing&&!PV.busy) pvPlay(); });
   c.addEventListener('pointermove',e=>{ if(down) pvSeek(ms(e),false); });
-  const up=e=>{ if(!down) return; down=false; pvSeek(ms(e),true); PV.drag=false; };
+  const up=e=>{ if(!down) return; down=false; pvSeek(ms(e),true); PV.drag=false; pvPause(); };
   c.addEventListener('pointerup',up); c.addEventListener('pointercancel',()=>{ down=false; PV.drag=false; });
 })();
 $('pvFine').addEventListener('input',e=>{
   if(!PV.fine){ PV.fine=true; PV.fineBase=PV.pos; }
   pvSeek(PV.fineBase+(+e.target.value),false); if(!PV.playing&&!PV.busy) pvPlay();
 });
-$('pvFine').addEventListener('change',e=>{ if(PV.fine){ pvSeek(PV.fineBase+(+e.target.value),true); } PV.fine=false; e.target.value=0; });
+$('pvFine').addEventListener('change',e=>{ if(PV.fine){ pvSeek(PV.fineBase+(+e.target.value),true); pvPause(); } PV.fine=false; e.target.value=0; });
 document.querySelectorAll('[data-nudge]').forEach(b=>b.onclick=()=>pvSeek(PV.pos+(+b.dataset.nudge),true));
 $('bAuto').onclick=()=>{ S.auto=!S.auto; LS.set('sb_auto',S.auto); refresh(); toast(S.auto?'Auto på: nästa låt startar när låten är slut':'Auto av'); };
 document.querySelectorAll('.qb').forEach(b=>b.onclick=()=>{ if(!S.edit) playQuick(b.dataset.tag); });
