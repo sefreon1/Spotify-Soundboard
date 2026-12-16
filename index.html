@@ -1030,7 +1030,7 @@ function pvOpen(i){
   const tr=S.tracks[i]; if(!tr) return;
   if(S.playingIdx>=0) stopNow();
   stopLocal();
-  PV.i=i; PV.dur=tr.dur||S.durs[tr.uri]||360000; PV.pos=S.cues[tr.uri]||0; PV.playing=false; PV.drag=false; PV.delArm=false; PV.mark=null;
+  PV.i=i; PV.dur=tr.dur||S.durs[tr.uri]||360000; PV.pos=S.cues[tr.uri]||0; PV.playing=false; PV.drag=false; PV.delArm=false; PV.mark=S.cues[tr.uri]||null;
   $('cTitle').textContent=tr.name; $('cSub').textContent=tr.artist;
   $('cIn').value=S.cues[tr.uri]?fmtMs(S.cues[tr.uri]):'';
   const r=$('pvRange'); r.max=PV.dur; r.value=PV.pos;
@@ -1366,7 +1366,12 @@ $('pvFine').addEventListener('input',e=>{
   pvSeek(PV.fineBase+(+e.target.value),false); if(!PV.playing&&!PV.busy) pvPlay();
 });
 $('pvFine').addEventListener('change',e=>{ if(PV.fine){ pvSeek(PV.fineBase+(+e.target.value),true); pvPause(); } PV.fine=false; e.target.value=0; });
-document.querySelectorAll('[data-nudge]').forEach(b=>b.onclick=()=>pvSeek(PV.pos+(+b.dataset.nudge),true));
+document.querySelectorAll('[data-nudge]').forEach(b=>b.onclick=()=>{
+  const tr=pvTr(); if(!tr) return;
+  const base=PV.mark!=null?PV.mark:(S.cues[tr.uri]||PV.pos);     // stegen räknas från markeringen/cue, inte från var låten råkar vara
+  pvSeek(Math.max(0,base+(+b.dataset.nudge)),true);
+  if(!PV.playing&&!PV.busy) pvPlay();                              // lyssna på den nya punkten
+});
 $('bAuto').onclick=()=>{ S.auto=!S.auto; LS.set('sb_auto',S.auto); refresh(); toast(S.auto?'Auto på: nästa låt startar när låten är slut':'Auto av'); };
 document.querySelectorAll('.qb').forEach(b=>b.onclick=()=>{ if(!S.edit) playQuick(b.dataset.tag); });
 $('bLocal').onclick=()=>$('fLocal').click();
