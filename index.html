@@ -287,8 +287,9 @@ code{background:#080c16;border:1px solid var(--line);border-radius:6px;padding:2
   </div>
   <div class="row">
     <button class="btn primary pvbig" id="pvPlay">▶ Lyssna</button>
-    <button class="btn pvbig" id="pvSet" style="background:#12351f;border-color:#2ee173">✓ Sätt cue här</button>
+    <button class="btn pvbig" id="pvSet" style="background:#12351f;border-color:#2ee173">✓ Sätt cue vid markering</button>
   </div>
+  <button class="btn" id="pvSetNow">⏱ Sätt cue där låten är just nu</button>
   <div class="row nudge">
     <button class="btn" data-nudge="-5000">−5 s</button>
     <button class="btn" data-nudge="-1000">−1 s</button>
@@ -957,7 +958,7 @@ async function setCueHere(){
 }
 
 /* ---------- Cue-fönster med skrubbning ---------- */
-const PV={fine:false,fineBase:0,i:-1,pos:0,dur:0,playing:false,base:0,t0:0,timer:null,drag:false,lastSend:0,pend:null,busy:false,syncAt:0,delArm:false};
+const PV={mark:null,fine:false,fineBase:0,i:-1,pos:0,dur:0,playing:false,base:0,t0:0,timer:null,drag:false,lastSend:0,pend:null,busy:false,syncAt:0,delArm:false};
 const pvTr=()=>S.tracks[PV.i];
 function pvRender(){
   const tr=pvTr(); if(!tr) return;
@@ -965,7 +966,7 @@ function pvRender(){
   $('pvTime').innerHTML=fmtMs(PV.pos)+' <small>/ '+fmtS(dur)+'</small>';
   if(!PV.drag) $('pvRange').value=Math.round(PV.pos);
   const cue=S.cues[tr.uri], mk=$('pvMark');
-  $('pvCue').textContent='Cue: '+(cue?fmtMs(cue):'ingen (låten startar från början)');
+  $('pvCue').textContent='Cue: '+(cue?fmtMs(cue):'ingen (låten startar från början)')+(PV.mark!=null?'  ·  Markering: '+fmtMs(PV.mark):'');
   if(cue&&dur){ mk.style.display='block'; const r=$('pvRange'), w=r.offsetWidth-24; mk.style.left=(12+w*cue/dur)+'px'; }
   else mk.style.display='none';
   pvDrawWave();
@@ -1015,20 +1016,21 @@ function pvDrawWave(){
   const dur=PV.dur||1;
   const cue=S.cues[tr.uri];
   if(cue){ g.fillStyle='#2ee173'; g.fillRect(Math.round(cue/dur*W)-1,0,3*dpr,H); }
+  if(PV.mark!=null){ g.fillStyle='#fde047'; g.fillRect(Math.round(PV.mark/dur*W)-1,0,3*dpr,H); }
   g.fillStyle='#fff'; g.fillRect(Math.round(PV.pos/dur*W)-1,0,2*dpr,H);
 }
 function pvWaveInit(tr){
   const c=$('pvWave'), note=$('pvWaveNote'); PV.img=null;
   if(!tr.local){ c.style.display='none'; note.style.display=''; note.textContent='Ljudkurva finns bara för lokala låtar. Spotify ger inte appen tillgång till själva ljudet.'; return; }
   note.style.display=''; note.textContent='Laddar ljudkurva…'; c.style.display='none';
-  computeWave(tr).then(()=>{ if(pvTr()!==tr) return; c.style.display='block'; note.textContent='Blått = hela ljudet, orange = bas. Tryck eller dra i kurvan för att hoppa. Vit linje = var du är, grön = cue.'; pvDrawWave(); })
+  computeWave(tr).then(()=>{ if(pvTr()!==tr) return; c.style.display='block'; note.textContent='Blått = hela ljudet, orange = bas. Tryck eller dra i kurvan för att hoppa. Vit linje = var du är, gul = där du hoppade (markering), grön = cue.'; pvDrawWave(); })
    .catch(e=>{ note.textContent='Kunde inte läsa ljudkurvan ('+(e.message||e)+')'; });
 }
 function pvOpen(i){
   const tr=S.tracks[i]; if(!tr) return;
   if(S.playingIdx>=0) stopNow();
   stopLocal();
-  PV.i=i; PV.dur=tr.dur||S.durs[tr.uri]||360000; PV.pos=S.cues[tr.uri]||0; PV.playing=false; PV.drag=false; PV.delArm=false;
+  PV.i=i; PV.dur=tr.dur||S.durs[tr.uri]||360000; PV.pos=S.cues[tr.uri]||0; PV.playing=false; PV.drag=false; PV.delArm=false; PV.mark=null;
   $('cTitle').textContent=tr.name; $('cSub').textContent=tr.artist;
   $('cIn').value=S.cues[tr.uri]?fmtMs(S.cues[tr.uri]):'';
   const r=$('pvRange'); r.max=PV.dur; r.value=PV.pos;
@@ -1101,6 +1103,7 @@ function pvStopQuiet(){
 function pvSeek(ms,final){
   const tr=pvTr(); if(!tr) return;
   PV.pos=Math.max(0,Math.min(PV.dur,ms)); PV.base=PV.pos; PV.t0=performance.now();
+  PV.mark=PV.pos;                                   // markeringen = senaste stället du hoppade till
   if(PV.playing){
     if(tr.local){ S.audio.currentTime=PV.pos/1000; }
     else {
@@ -1111,9 +1114,10 @@ function pvSeek(ms,final){
   }
   pvRender();
 }
-function pvSetCue(){
+function pvSetCue(useNow){
   const tr=pvTr(); if(!tr) return;
-  const ms=Math.round(PV.pos/10)*10;
+  const at=(!useNow&&PV.mark!=null)?PV.mark:PV.pos;
+  const ms=Math.round(at/10)*10;
   if(ms<=0) delete S.cues[tr.uri]; else S.cues[tr.uri]=ms;
   persist(); renderGrid(); refresh(); pvRender();
   $('cIn').value=ms>0?fmtMs(ms):'';
@@ -1344,7 +1348,8 @@ $('dCue').addEventListener('close',()=>{ if(PV.i>=0) pvStopQuiet(); });
 $('cClear').onclick=()=>{ const tr=pvTr(); if(!tr) return; delete S.cues[tr.uri]; $('cIn').value=''; persist(); renderGrid(); refresh(); pvRender(); };
 $('cDel').onclick=pvDelete;
 $('pvPlay').onclick=()=>{ if(PV.playing) pvPause(); else pvPlay(); };
-$('pvSet').onclick=pvSetCue;
+$('pvSet').onclick=()=>pvSetCue(false);
+$('pvSetNow').onclick=()=>pvSetCue(true);
 $('pvFromCue').onclick=async()=>{ const tr=pvTr(); if(!tr) return; PV.pos=S.cues[tr.uri]||0; if(PV.playing) pvSeek(PV.pos,true); else await pvPlay(); };
 $('pvRange').addEventListener('input',e=>{ PV.drag=true; pvSeek(+e.target.value,false); if(!PV.playing&&!PV.busy) pvPlay(); });
 $('pvRange').addEventListener('change',e=>{ pvSeek(+e.target.value,true); PV.drag=false; });
