@@ -133,6 +133,14 @@ body.edit .pad.next::after{content:"NÄSTA ✎"}
 .qb:active{transform:scale(.96);filter:brightness(1.15)}
 .qb small{font-size:10px;font-weight:700;opacity:.7;letter-spacing:0}
 .chip.on{background:#1d4ed8;border-color:#60a5fa;color:#fff}
+.pvtime{font-size:34px;font-weight:900;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.pvtime small{font-size:15px;font-weight:700;color:var(--muted)}
+.pvwrap{position:relative;padding:14px 0 4px}
+.pvwrap input[type=range]{width:100%;height:44px;margin:0;accent-color:#5a95ff}
+.pvmark{position:absolute;top:6px;width:3px;height:56px;background:#2ee173;border-radius:2px;pointer-events:none;box-shadow:0 0 8px #2ee173;display:none}
+.pvbig{height:56px;font-size:18px}
+.nudge{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.nudge .btn{padding-left:0;padding-right:0}
 .big{height:68px;border-radius:18px;font-weight:900;font-size:19px;letter-spacing:.03em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:0 8px 24px -10px #000, inset 0 1px 0 #ffffff55;transition:transform .08s,filter .15s;min-width:0}
 .big:active{transform:scale(.96);filter:brightness(1.15)}
 .big small{font-size:11px;font-weight:700;opacity:.75;letter-spacing:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
@@ -179,6 +187,8 @@ code{background:#080c16;border:1px solid var(--line);border-radius:6px;padding:2
   <button class="chip" id="bAuto">⏭ Auto: Av</button>
   <button class="chip" id="bCue">⏱ Sätt cue här</button>
   <button class="chip" id="bEdit">✎ Redigera</button>
+  <button class="chip" id="bLocal">＋ Lokala låtar</button>
+  <input type="file" id="fLocal" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" multiple style="display:none">
   <div class="legend"><span class="g">Redo</span><span class="b">Spelas</span><span class="r">Spelad</span></div>
 </div>
 <div class="brush" id="brush"></div>
@@ -263,21 +273,35 @@ code{background:#080c16;border:1px solid var(--line);border-radius:6px;padding:2
 <dialog id="dCue"><div class="dlg">
   <h2 id="cTitle">Cue</h2>
   <div class="small" id="cSub"></div>
-  <div>
-    <label for="cIn">Startpunkt (m:ss eller sekunder, t.ex. 0:42.5)</label>
-    <input id="cIn" inputmode="decimal" autocomplete="off" placeholder="0:00">
+  <div class="pvtime" id="pvTime">0:00.0 <small>/ 0:00</small></div>
+  <div class="pvwrap">
+    <i class="pvmark" id="pvMark"></i>
+    <input type="range" id="pvRange" min="0" max="1000" step="10" value="0">
   </div>
+  <div class="small" id="pvCue">Cue: –</div>
   <div class="row">
+    <button class="btn primary pvbig" id="pvPlay">▶ Lyssna</button>
+    <button class="btn pvbig" id="pvSet" style="background:#12351f;border-color:#2ee173">✓ Sätt cue här</button>
+  </div>
+  <div class="row nudge">
+    <button class="btn" data-nudge="-5000">−5 s</button>
     <button class="btn" data-nudge="-1000">−1 s</button>
-    <button class="btn" data-nudge="-500">−0,5</button>
-    <button class="btn" data-nudge="500">+0,5</button>
+    <button class="btn" data-nudge="-100">−0,1</button>
+    <button class="btn" data-nudge="100">+0,1</button>
     <button class="btn" data-nudge="1000">+1 s</button>
+    <button class="btn" data-nudge="5000">+5 s</button>
   </div>
-  <button class="btn" id="cNow">Använd nuvarande position (om låten spelas)</button>
   <div class="row">
-    <button class="btn primary" id="cSave">Spara</button>
-    <button class="btn" id="cClear">Nollställ</button>
-    <button class="btn" id="cClose">Stäng</button>
+    <button class="btn" id="pvFromCue">▶ Provkör från cue</button>
+    <button class="btn" id="cClear">Nollställ cue</button>
+  </div>
+  <div class="row">
+    <input id="cIn" inputmode="decimal" autocomplete="off" placeholder="eller skriv tid, t.ex. 0:42.5">
+    <button class="btn" id="cSave" style="flex:0 0 auto">Använd</button>
+  </div>
+  <div class="row">
+    <button class="btn" id="cDel" style="display:none;color:#ffb4ba">Ta bort låten</button>
+    <button class="btn primary" id="cClose">Klar</button>
   </div>
 </div></dialog>
 
@@ -379,13 +403,20 @@ const S={
   deviceId:LS.get('sb_device',''),
   tab:LS.get('sb_tab',0), tabEdit:-1,
   playingIdx:-1, playingUri:'', nextIdx:-1, played:new Set(),
-  startPos:0, startedAt:0, durs:{}, seq:0, restoreVol:null, muteVol:null, muteSeq:0, auto:LS.get('sb_auto',false)===true||LS.get('sb_auto',false)==='true', quick:false, lastRegular:-1,
+  startPos:0, startedAt:0, durs:{}, seq:0, restoreVol:null,
+  auto:LS.get('sb_auto',false)===true, quick:false, lastRegular:-1,
+  locals:LS.get('sb_locals',[]), audio:new Audio(), urls:{},
   edit:false, pollTimer:null, endTimer:null, cueIdx:-1
 };
 
+/* ---------- Lokala låtar (filer i webbläsaren, inte Spotify) ---------- */
+function mergeLocals(){
+  S.tracks=S.tracks.filter(t=>!t.local).concat((S.locals||[]).map(l=>({uri:'local:'+l.id,name:l.name,artist:'Lokal fil',dur:l.dur||0,local:true})));
+}
+
 /* ---------- Sparad data per spellista ---------- */
 function applyRec(id,rec){
-  S.plId=id; S.plName=rec.name||''; S.tracks=rec.tracks||[];
+  S.plId=id; S.plName=rec.name||''; S.tracks=(rec.tracks||[]).filter(t=>!t.local); mergeLocals();
   S.cues=rec.cues||{}; S.tags=rec.tags||{}; S.tabNames=normTabNames(rec.tabNames);
 }
 function loadActive(){
@@ -396,14 +427,15 @@ function loadActive(){
   S.plId=''; S.plName=LS.get('sb_plname','');
   S.tracks=LS.get('sb_tracks',[]); S.cues=LS.get('sb_cues',{});
   S.tags=LS.get('sb_tags',{}); S.tabNames=normTabNames(LS.get('sb_tabnames',{}));
+  mergeLocals();
 }
 function persist(){
   if(S.plId){
-    LS.set('sb_pl_'+S.plId,{name:S.plName,tracks:S.tracks,cues:S.cues,tags:S.tags,tabNames:S.tabNames});
+    LS.set('sb_pl_'+S.plId,{name:S.plName,tracks:S.tracks.filter(t=>!t.local),cues:S.cues,tags:S.tags,tabNames:S.tabNames});
     const idx=LS.get('sb_pls',{}); idx[S.plId]=S.plName||S.plId; LS.set('sb_pls',idx);
     LS.set('sb_active',S.plId);
   } else {
-    LS.set('sb_tracks',S.tracks); LS.set('sb_plname',S.plName); LS.set('sb_cues',S.cues);
+    LS.set('sb_tracks',S.tracks.filter(t=>!t.local)); LS.set('sb_plname',S.plName); LS.set('sb_cues',S.cues);
     LS.set('sb_tags',S.tags); LS.set('sb_tabnames',S.tabNames);
   }
 }
@@ -416,13 +448,14 @@ const durOf=i=>{ const tr=S.tracks[i]; return tr?(tr.dur||S.durs[tr.uri]||0):0; 
 /* ---------- Vy (filter) ---------- */
 function computeView(){
   S.view=[];
-  S.tracks.forEach((t,i)=>{ if(matchesFilter(S.tags[t.uri],S.filter)) S.view.push(i); });
+  S.tracks.forEach((t,i)=>{ if(matchTrack(t,S.filter)) S.view.push(i); });
   const pages=Math.max(1,Math.ceil(S.view.length/PER_TAB));
   if(S.tab>=pages||S.tab<0) S.tab=0;
 }
 const curSlice=()=>S.view.slice(S.tab*PER_TAB,S.tab*PER_TAB+PER_TAB);
 const tabOfIdx=i=>{ const p=S.view.indexOf(i); return p<0?-1:Math.floor(p/PER_TAB); };
-const countFor=k=>S.tracks.filter(t=>matchesFilter(S.tags[t.uri],k)).length;
+const matchTrack=(t,f)=>f==='lokala'?!!t.local:matchesFilter(S.tags[t.uri],f);
+const countFor=k=>S.tracks.filter(t=>matchTrack(t,k)).length;
 const getTabName=t=>((S.tabNames[S.filter]||[])[t]||'').trim();
 function setFilter(k){
   S.filter=k; LS.set('sb_filter',k);
@@ -564,7 +597,7 @@ async function loadPlaylist(){
     if(rec){ applyRec(id,rec); kept=true; }               // spellistan är sparad sedan tidigare: behåll cues, flaggor, flik-namn
     else if(!prevId){ S.plId=id; kept=true; }              // första gången: ta med det som redan fanns (äldre version)
     else { S.plId=id; S.cues={}; S.tags={}; S.tabNames={}; kept=false; }
-    S.plId=id; S.plName=name||S.plName; S.tracks=out.slice(0,MAX);
+    S.plId=id; S.plName=name||S.plName; S.tracks=out.slice(0,MAX); mergeLocals();
     persist();
     resetViewState();
     const nTag=S.tracks.filter(t=>S.tags[t.uri]).length, nCue=S.tracks.filter(t=>S.cues[t.uri]).length;
@@ -625,15 +658,6 @@ async function restoreVolume(){
   const v=S.restoreVol; S.restoreVol=null;
   try{ await api('PUT','/me/player/volume?volume_percent='+v+devQ(false)); }catch(e){}
 }
-async function unmute(){
-  if(S.muteVol==null) return;
-  const v=S.muteVol; S.muteVol=null;
-  for(let n=0;n<3;n++){
-    try{ await api('PUT','/me/player/volume?volume_percent='+v+devQ(false)); return; }
-    catch(e){ await sleep(300); }
-  }
-  toast('Kunde inte höja volymen igen – justera i Spotify',true);
-}
 // Spelar upp; om Spotify svarar 404 (enheten sover/okänd) väcks den genom att flytta uppspelning dit, sedan försöker vi igen en gång.
 async function playOnDevice(body){
   await restoreVolume();                         // volymen ska vara tillbaka efter en fade innan nästa låt startar
@@ -661,8 +685,52 @@ function onPad(i){
   if(i===S.playingIdx){ stopNow(); return; }   // spelas -> stoppa
   playIndex(i);                                // grön eller röd -> spela
 }
+const isLocalIdx=i=>{ const t=S.tracks[i]; return !!(t&&t.local); };
+function stopLocal(){ try{ S.audio.onended=null; S.audio.pause(); S.audio.volume=1; }catch(e){} }
+async function idbDb(){
+  return new Promise((res,rej)=>{
+    const r=indexedDB.open('sb_local',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('files',{keyPath:'id'});
+    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  });
+}
+async function idbPut(rec){ const db=await idbDb(); return new Promise((res,rej)=>{ const t=db.transaction('files','readwrite'); t.objectStore('files').put(rec); t.oncomplete=()=>res(); t.onerror=()=>rej(t.error); }); }
+async function idbGet(id){ const db=await idbDb(); return new Promise((res,rej)=>{ const r=db.transaction('files').objectStore('files').get(id); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function idbDel(id){ const db=await idbDb(); return new Promise((res,rej)=>{ const t=db.transaction('files','readwrite'); t.objectStore('files').delete(id); t.oncomplete=()=>res(); t.onerror=()=>rej(t.error); }); }
+async function localUrl(uri){
+  const id=uri.slice(6);
+  if(S.urls[id]) return S.urls[id];
+  const rec=await idbGet(id);
+  if(!rec||!rec.blob) throw new Error('Filen finns inte kvar i webbläsaren. Lägg till den igen.');
+  return (S.urls[id]=URL.createObjectURL(rec.blob));
+}
+// Laddar en ljudfil i det gemensamma ljudelementet och ställer den på position ms.
+async function loadLocalAudio(tr,ms){
+  const a=S.audio, url=await localUrl(tr.uri);
+  a.onended=null; a.pause(); a.volume=1;
+  if(a.getAttribute('data-src')!==url){
+    a.src=url; a.setAttribute('data-src',url);
+    await new Promise(res=>{ const t=setTimeout(res,3000); a.onloadedmetadata=()=>{ clearTimeout(t); res(); }; a.load(); });
+  }
+  a.currentTime=(ms||0)/1000;
+  return a;
+}
+async function playLocal(tr,cue,seq){
+  stopPoll(); clearTimeout(S.endTimer);
+  if(isLoggedIn()) api('PUT','/me/player/pause'+devQ(true)).catch(()=>{});   // tysta Spotify
+  const a=await loadLocalAudio(tr,cue);
+  if(seq!==S.seq) return;
+  S.startPos=cue; S.startedAt=performance.now();
+  await a.play();
+  a.onended=()=>{ if(seq===S.seq&&S.playingIdx>=0&&isLocalIdx(S.playingIdx)) localEnded(); };
+}
+function localEnded(){
+  const q=S.quick; markEnded();
+  if(S.auto&&!q){ const nx=validNext(); if(nx>=0) playIndex(nx); }
+}
 async function playIndex(i,quick){
   const tr=S.tracks[i]; if(!tr) return;
+  pvStopQuiet();
   const cue=S.cues[tr.uri]||0;
   if(S.playingIdx>=0&&S.playingIdx!==i) S.played.add(S.playingIdx);
   S.played.delete(i);
@@ -674,9 +742,16 @@ async function playIndex(i,quick){
   setNow(tr.name,tr.artist+(cue?' · start '+fmtMs(cue):''));
   refresh();
   const t0=performance.now(), mySeq=S.seq;
+  if(tr.local){
+    try{ await playLocal(tr,cue,mySeq); }
+    catch(e){
+      if(S.playingIdx===i){ S.playingIdx=-1; S.playingUri=''; resetNext(); refresh(); }
+      toast('Kunde inte spela filen: '+(e.message||e),true);
+    }
+    return;
+  }
+  stopLocal();
   try{
-    await unmute();
-    const muted=false;
     // Med spellistan som kontext respekterar Spotify startpositionen bättre än med enbart en låt
     let body={uris:[tr.uri],position_ms:cue};
     if(cue>0&&S.plId) body={context_uri:'spotify:playlist:'+S.plId,offset:{uri:tr.uri},position_ms:cue};
@@ -686,9 +761,8 @@ async function playIndex(i,quick){
       else throw e;
     }
     toast('▶ '+Math.round(performance.now()-t0)+' ms');
-    if(cue>0) ensureCue(i,cue,mySeq,muted);
+    if(cue>0) ensureCue(i,cue,mySeq);
     startPoll();
-    clearTimeout(S.endTimer);
     const d=durOf(i);
     if(d) scheduleEnd(Math.max(1000,d-cue-300));
   }catch(e){
@@ -696,7 +770,7 @@ async function playIndex(i,quick){
     handleErr(e);
   }
 }
-// Spotify ska starta på position_ms, men vissa spelare ignorerar den. Kolla efter en kort stund och hoppa till cue om låten startade för tidigt.
+// Spotify ska starta på position_ms, men vissa spelare ignorerar den. Kolla direkt och hoppa till cue om låten startade för tidigt.
 async function ensureCue(i,cue,seq){
   try{
     for(let n=0;n<4;n++){
@@ -705,7 +779,7 @@ async function ensureCue(i,cue,seq){
       const p=await api('GET','/me/player');
       if(seq!==S.seq||S.playingIdx!==i||!p||!p.item||!p.is_playing) continue;
       const pr=p.progress_ms||0;
-      if(pr>=cue-700) return;                              // startade rätt
+      if(pr>=cue-700) return;
       await api('PUT','/me/player/seek?position_ms='+cue+devQ(false));
       S.startPos=cue; S.startedAt=performance.now();
       toast('Spotify ignorerade startpositionen (startade från '+fmtS(pr)+'), hoppade till '+fmtMs(cue));
@@ -720,9 +794,9 @@ function validNext(){
   return computeNext(S.lastRegular,sl,S.played,S.playingIdx);
 }
 function scheduleEnd(ms){ clearTimeout(S.endTimer); S.endTimer=setTimeout(endTick,ms); }
-// Körs strax före låtens slut: starta nästa (om Auto är på) eller stoppa, så Spotify inte hinner gå vidare på egen hand.
+// Körs strax före en Spotify-låts slut: starta nästa (om Auto är på) eller stoppa, så Spotify inte hinner gå vidare på egen hand.
 async function endTick(){
-  if(S.playingIdx<0) return;
+  if(S.playingIdx<0||isLocalIdx(S.playingIdx)) return;
   const seq=S.seq;
   try{
     const p=await api('GET','/me/player');
@@ -732,7 +806,7 @@ async function endTick(){
     if(!same){ await pollOnce(); return; }
     const d=durOf(S.playingIdx)||p.item.duration_ms||0;
     const rem=d-(p.progress_ms||0);
-    if(d&&rem>1800){                                   // inte slut än (t.ex. efter paus/seek)
+    if(d&&rem>1800){
       S.startPos=p.progress_ms||0; S.startedAt=performance.now();
       scheduleEnd(Math.max(800,rem-300)); return;
     }
@@ -761,15 +835,23 @@ function playNext(){
 }
 async function stopNow(){
   S.seq++; clearTimeout(S.endTimer);
+  const wasLocal=isLocalIdx(S.playingIdx);
   if(S.playingIdx>=0) S.played.add(S.playingIdx);
   S.playingIdx=-1; S.playingUri=''; refresh(); setNow('Stoppad','');
-  try{ await api('PUT','/me/player/pause'+devQ(true)); stopPoll(); await unmute(); }
+  stopLocal();
+  if(wasLocal){ stopPoll(); return; }
+  try{ await api('PUT','/me/player/pause'+devQ(true)); stopPoll(); }
   catch(e){ if(e.status===403&&/already paused|restriction/i.test(e.message||'')){ stopPoll(); return; } handleErr(e); }
 }
 let fading=false;
 async function fadeStop(){
   if(fading) return; fading=true;
   try{
+    if(isLocalIdx(S.playingIdx)){                      // lokal fil: tona ned ljudelementet
+      const a=S.audio, steps=12;
+      for(let k=1;k<=steps;k++){ a.volume=Math.max(0,1-k/steps); await sleep(150); }
+      await stopNow(); a.volume=1; return;
+    }
     const p=await api('GET','/me/player');
     const vol=p&&p.device&&p.device.volume_percent;
     if(vol==null||(p.device&&p.device.supports_volume===false)){
@@ -800,7 +882,7 @@ async function fadeStop(){
 function startPoll(){ stopPoll(); S.pollTimer=setInterval(pollOnce,5000); }
 function stopPoll(){ if(S.pollTimer){ clearInterval(S.pollTimer); S.pollTimer=null; } }
 async function pollOnce(){
-  if(document.hidden||S.playingIdx<0) return;
+  if(document.hidden||S.playingIdx<0||isLocalIdx(S.playingIdx)) return;
   const seq=S.seq;
   try{
     let p=await api('GET','/me/player');
@@ -840,18 +922,22 @@ async function pollOnce(){
     const tr=S.tracks[S.playingIdx];
     if(tr&&p.item.duration_ms) S.durs[tr.uri]=p.item.duration_ms;
     S.startPos=p.progress_ms||0; S.startedAt=performance.now();
-    clearTimeout(S.endTimer);
     const d=durOf(S.playingIdx);
-    if(d) scheduleEnd(Math.max(800,d-S.startPos-300));
+    if(d) scheduleEnd(Math.max(800,d-S.startPos-300)); else clearTimeout(S.endTimer);
   }catch(e){ if(e.status===429) stopPoll(); }
 }
 
 /* ---------- Cue ---------- */
+// "Sätt cue här" i huvudvyn: använder den låt som spelas just nu (knappens egen låt som nyckel).
 async function setCueHere(){
   try{
+    if(S.playingIdx>=0&&isLocalIdx(S.playingIdx)){
+      const tr=S.tracks[S.playingIdx], pos=Math.round(S.audio.currentTime*1000);
+      S.cues[tr.uri]=pos; persist(); renderGrid(); refresh();
+      toast('Cue satt: '+fmtMs(pos)+' · '+tr.name); return;
+    }
     const p=await api('GET','/me/player');
     if(!p||!p.item){ toast('Inget spelas just nu – starta en låt först',true); return; }
-    // nyckeln är knappens låt (inte Spotifys ev. omlänkade id), så cue alltid hittas igen
     let tr=S.playingIdx>=0?S.tracks[S.playingIdx]:null;
     if(!tr||(p.item.uri!==tr.uri&&!(p.item.linked_from&&p.item.linked_from.uri===tr.uri))){
       tr=S.tracks.find(t=>t.uri===p.item.uri||(p.item.linked_from&&t.uri===p.item.linked_from.uri))||tr;
@@ -863,31 +949,167 @@ async function setCueHere(){
     toast('Cue satt: '+fmtMs(pos)+' · '+tr.name);
   }catch(e){ handleErr(e); }
 }
-function openCue(i){
+
+/* ---------- Cue-fönster med skrubbning ---------- */
+const PV={i:-1,pos:0,dur:0,playing:false,base:0,t0:0,timer:null,drag:false,lastSend:0,pend:null,busy:false,syncAt:0,delArm:false};
+const pvTr=()=>S.tracks[PV.i];
+function pvRender(){
+  const tr=pvTr(); if(!tr) return;
+  const dur=PV.dur;
+  $('pvTime').innerHTML=fmtMs(PV.pos)+' <small>/ '+fmtS(dur)+'</small>';
+  if(!PV.drag) $('pvRange').value=Math.round(PV.pos);
+  const cue=S.cues[tr.uri], mk=$('pvMark');
+  $('pvCue').textContent='Cue: '+(cue?fmtMs(cue):'ingen (låten startar från början)');
+  if(cue&&dur){ mk.style.display='block'; const r=$('pvRange'), w=r.offsetWidth-24; mk.style.left=(12+w*cue/dur)+'px'; }
+  else mk.style.display='none';
+  $('pvPlay').textContent=PV.playing?'⏸ Pausa':'▶ Lyssna';
+}
+function pvOpen(i){
   const tr=S.tracks[i]; if(!tr) return;
-  S.cueIdx=i;
+  if(S.playingIdx>=0) stopNow();
+  stopLocal();
+  PV.i=i; PV.dur=tr.dur||S.durs[tr.uri]||360000; PV.pos=S.cues[tr.uri]||0; PV.playing=false; PV.drag=false; PV.delArm=false;
   $('cTitle').textContent=tr.name; $('cSub').textContent=tr.artist;
   $('cIn').value=S.cues[tr.uri]?fmtMs(S.cues[tr.uri]):'';
+  const r=$('pvRange'); r.max=PV.dur; r.value=PV.pos;
+  $('cDel').style.display=tr.local?'':'none'; $('cDel').textContent='Ta bort låten';
   $('dCue').showModal();
+  clearInterval(PV.timer); PV.timer=setInterval(pvTick,100);
+  setTimeout(pvRender,50);
 }
-function cueSave(){
-  const tr=S.tracks[S.cueIdx]; if(!tr) return;
-  const raw=$('cIn').value.trim();
-  if(!raw){ delete S.cues[tr.uri]; }
-  else{
-    const ms=parseTime(raw);
-    if(ms==null){ toast('Ogiltig tid. Skriv t.ex. 0:42 eller 42.5',true); return; }
-    S.cues[tr.uri]=ms;
+function pvTick(){
+  if(PV.i<0) return;
+  if(PV.playing){
+    PV.pos=Math.min(PV.dur,PV.base+(performance.now()-PV.t0));
+    if(PV.pos>=PV.dur-50){ pvPause(); return; }
+    const tr=pvTr();
+    if(tr&&tr.local){ const t=S.audio.currentTime*1000; if(Math.abs(t-PV.pos)>400){ PV.base=t; PV.t0=performance.now(); } }
+    else if(performance.now()-PV.syncAt>2500&&!PV.drag&&!PV.busy) pvSync();
   }
-  persist(); renderGrid(); refresh(); $('dCue').close();
+  pvRender();
 }
-async function cueNow(){
-  const tr=S.tracks[S.cueIdx]; if(!tr) return;
+async function pvSync(){
+  PV.syncAt=performance.now();
   try{
-    const p=await api('GET','/me/player');
-    if(!p||!p.item||p.item.uri!==tr.uri){ toast('Låten spelas inte nu. Stäng, spela den i vanligt läge och försök igen.',true); return; }
-    $('cIn').value=fmtMs(p.progress_ms);
-  }catch(e){ handleErr(e); }
+    const p=await api('GET','/me/player'), tr=pvTr();
+    if(!tr||!PV.playing) return;
+    if(!p||!p.item||!p.is_playing){ PV.playing=false; return; }
+    if(p.item.uri===tr.uri||(p.item.linked_from&&p.item.linked_from.uri===tr.uri)){
+      if(performance.now()-PV.lastSend>800){ PV.base=p.progress_ms||0; PV.t0=performance.now(); }
+    }
+  }catch(e){}
+}
+async function pvPlay(){
+  const tr=pvTr(); if(!tr||PV.busy) return;
+  PV.busy=true;
+  try{
+    const pos=Math.round(PV.pos);
+    if(tr.local){
+      const a=await loadLocalAudio(tr,pos); await a.play();
+    } else {
+      await playOnDevice({uris:[tr.uri],position_ms:pos});
+      for(let n=0;n<3;n++){                              // om Spotify ignorerade positionen: hoppa dit
+        await sleep(n?250:200);
+        const p=await api('GET','/me/player');
+        if(p&&p.item&&p.is_playing){
+          if((p.progress_ms||0)<pos-700) await api('PUT','/me/player/seek?position_ms='+pos+devQ(false));
+          break;
+        }
+      }
+    }
+    PV.playing=true; PV.base=pos; PV.t0=performance.now(); PV.syncAt=performance.now();
+  }catch(e){ if(tr.local) toast('Kunde inte spela filen: '+(e.message||e),true); else handleErr(e); }
+  finally{ PV.busy=false; pvRender(); }
+}
+async function pvPause(){
+  const tr=pvTr(); PV.playing=false; pvRender();
+  if(!tr) return;
+  if(tr.local){ try{ S.audio.pause(); }catch(e){} return; }
+  try{ await api('PUT','/me/player/pause'+devQ(true)); }catch(e){}
+}
+function pvStopQuiet(){
+  if(PV.i<0) return;
+  const was=PV.playing, tr=pvTr(); PV.playing=false;
+  clearInterval(PV.timer); PV.timer=null; PV.i=-1;
+  if($('dCue').open) $('dCue').close();
+  if(was&&tr&&tr.local){ try{ S.audio.pause(); }catch(e){} }
+  else if(was&&tr&&!tr.local){ api('PUT','/me/player/pause'+devQ(true)).catch(()=>{}); }
+}
+// Hoppa i låten. Medan den spelas hörs det direkt (Spotify-seek skickas högst var ~180:e ms medan du drar).
+function pvSeek(ms,final){
+  const tr=pvTr(); if(!tr) return;
+  PV.pos=Math.max(0,Math.min(PV.dur,ms)); PV.base=PV.pos; PV.t0=performance.now();
+  if(PV.playing){
+    if(tr.local){ S.audio.currentTime=PV.pos/1000; }
+    else {
+      const send=()=>{ PV.lastSend=performance.now(); PV.pend=null; api('PUT','/me/player/seek?position_ms='+Math.round(PV.pos)+devQ(false)).catch(()=>{}); };
+      if(final||performance.now()-PV.lastSend>=180){ clearTimeout(PV.pendT); send(); }
+      else if(!PV.pend){ PV.pend=true; PV.pendT=setTimeout(send,180-(performance.now()-PV.lastSend)); }
+    }
+  }
+  pvRender();
+}
+function pvSetCue(){
+  const tr=pvTr(); if(!tr) return;
+  const ms=Math.round(PV.pos/10)*10;
+  if(ms<=0) delete S.cues[tr.uri]; else S.cues[tr.uri]=ms;
+  persist(); renderGrid(); refresh(); pvRender();
+  $('cIn').value=ms>0?fmtMs(ms):'';
+  toast(ms>0?('Cue satt: '+fmtMs(ms)):'Cue borttagen');
+}
+function pvClose(){ pvStopQuiet(); }
+async function pvDelete(){
+  const tr=pvTr(); if(!tr||!tr.local) return;
+  if(!PV.delArm){ PV.delArm=true; $('cDel').textContent='Tryck igen för att ta bort'; return; }
+  const id=tr.uri.slice(6);
+  pvStopQuiet();
+  S.locals=S.locals.filter(l=>l.id!==id); LS.set('sb_locals',S.locals);
+  delete S.cues[tr.uri]; delete S.tags[tr.uri];
+  try{ await idbDel(id); }catch(e){}
+  if(S.urls[id]){ try{ URL.revokeObjectURL(S.urls[id]); }catch(e){} delete S.urls[id]; }
+  S.played.clear(); S.playingIdx=-1;
+  mergeLocals(); persist(); computeView(); resetNext(); renderFilters(); renderTabs(); renderGrid();
+  toast('Låten är borttagen');
+}
+function openCue(i){ pvOpen(i); }
+function cueSave(){                                       // skriven tid -> sätt cue
+  const tr=pvTr(); if(!tr) return;
+  const raw=$('cIn').value.trim();
+  if(!raw){ delete S.cues[tr.uri]; persist(); renderGrid(); refresh(); pvRender(); return; }
+  const ms=parseTime(raw);
+  if(ms==null){ toast('Ogiltig tid. Skriv t.ex. 0:42 eller 42.5',true); return; }
+  S.cues[tr.uri]=ms; persist(); renderGrid(); refresh();
+  pvSeek(ms,true); pvRender();
+}
+
+/* ---------- Lokala låtar: lägg till filer ---------- */
+function fileDuration(file){
+  return new Promise(res=>{
+    const u=URL.createObjectURL(file), a=new Audio(); let done=false;
+    const fin=v=>{ if(done) return; done=true; URL.revokeObjectURL(u); res(v); };
+    a.preload='metadata'; a.onloadedmetadata=()=>fin(isFinite(a.duration)?Math.round(a.duration*1000):0);
+    a.onerror=()=>fin(0); setTimeout(()=>fin(0),4000); a.src=u;
+  });
+}
+async function addLocalFiles(files){
+  const list=[...files].filter(f=>/^audio\//.test(f.type)||/\.(mp3|m4a|aac|wav|ogg|oga|flac|opus|webm)$/i.test(f.name));
+  if(!list.length){ toast('Inga ljudfiler valdes',true); return; }
+  let n=0, bad=0;
+  for(const f of list){
+    try{
+      const dur=await fileDuration(f);
+      const id=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+      await idbPut({id,blob:f,name:f.name});
+      S.locals.push({id,name:f.name.replace(/\.[^.]+$/,''),dur});
+      n++;
+    }catch(e){ bad++; }
+  }
+  LS.set('sb_locals',S.locals);
+  try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}
+  mergeLocals(); persist(); computeView();
+  if(n){ setFilter('lokala'); }
+  else { resetNext(); renderFilters(); renderTabs(); renderGrid(); }
+  toast(n?(n+' lokala låtar tillagda'+(bad?' ('+bad+' misslyckades)':'')):'Kunde inte spara filerna i webbläsaren',!n);
 }
 
 /* ---------- Flaggor ---------- */
@@ -913,6 +1135,7 @@ function renderBrush(){
 function renderFilters(){
   const nav=$('filters'); nav.innerHTML='';
   const defs=[{k:'alla',l:'Alla'},...TAGS.map(t=>({k:t.k,l:t.l,c:t.c})),{k:'none',l:'Oflaggade'}];
+  if(S.locals.length||S.filter==='lokala') defs.push({k:'lokala',l:'📁 Lokala'});
   defs.forEach(d=>{
     const b=document.createElement('button'); b.className='fchip'+(S.filter===d.k?' active':''); b.dataset.f=d.k;
     if(d.c){ const i=document.createElement('i'); i.style.background=d.c; b.appendChild(i); }
@@ -1021,8 +1244,6 @@ $('bStop').onclick=stopNow;
 $('bFade').onclick=fadeStop;
 $('bReset').onclick=()=>{ resetTab(); toast('Låtarna på skärmen är gröna igen'); };
 $('bCue').onclick=setCueHere;
-$('bAuto').onclick=()=>{ S.auto=!S.auto; LS.set('sb_auto',S.auto); refresh(); toast(S.auto?'Auto på: nästa låt startar när låten är slut':'Auto av'); };
-document.querySelectorAll('.qb').forEach(b=>b.onclick=()=>{ if(!S.edit) playQuick(b.dataset.tag); });
 $('bEdit').onclick=()=>{
   S.edit=!S.edit; document.body.classList.toggle('edit',S.edit); $('bEdit').classList.toggle('on',S.edit);
   if(S.edit){ renderBrush(); toast('Redigera: välj vad en tryckning på en låt ska göra. Tryck en flik för att döpa den.'); }
@@ -1056,13 +1277,20 @@ $('tSave').onclick=tabNameSave;
 $('tClose').onclick=()=>$('dTab').close();
 $('tIn').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); tabNameSave(); } });
 $('cSave').onclick=cueSave;
-$('cClose').onclick=()=>$('dCue').close();
-$('cClear').onclick=()=>{ $('cIn').value=''; cueSave(); };
-$('cNow').onclick=cueNow;
-document.querySelectorAll('[data-nudge]').forEach(b=>b.onclick=()=>{
-  const cur=parseTime($('cIn').value)||0;
-  $('cIn').value=fmtMs(Math.max(0,cur+(+b.dataset.nudge)));
-});
+$('cClose').onclick=pvClose;
+$('dCue').addEventListener('close',()=>{ if(PV.i>=0) pvStopQuiet(); });
+$('cClear').onclick=()=>{ const tr=pvTr(); if(!tr) return; delete S.cues[tr.uri]; $('cIn').value=''; persist(); renderGrid(); refresh(); pvRender(); };
+$('cDel').onclick=pvDelete;
+$('pvPlay').onclick=()=>{ if(PV.playing) pvPause(); else pvPlay(); };
+$('pvSet').onclick=pvSetCue;
+$('pvFromCue').onclick=async()=>{ const tr=pvTr(); if(!tr) return; PV.pos=S.cues[tr.uri]||0; if(PV.playing) pvSeek(PV.pos,true); else await pvPlay(); };
+$('pvRange').addEventListener('input',e=>{ PV.drag=true; pvSeek(+e.target.value,false); });
+$('pvRange').addEventListener('change',e=>{ pvSeek(+e.target.value,true); PV.drag=false; });
+document.querySelectorAll('[data-nudge]').forEach(b=>b.onclick=()=>pvSeek(PV.pos+(+b.dataset.nudge),true));
+$('bAuto').onclick=()=>{ S.auto=!S.auto; LS.set('sb_auto',S.auto); refresh(); toast(S.auto?'Auto på: nästa låt startar när låten är slut':'Auto av'); };
+document.querySelectorAll('.qb').forEach(b=>b.onclick=()=>{ if(!S.edit) playQuick(b.dataset.tag); });
+$('bLocal').onclick=()=>$('fLocal').click();
+$('fLocal').onchange=e=>{ addLocalFiles(e.target.files); e.target.value=''; };
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&S.playingIdx>=0) pollOnce(); });
 document.addEventListener('click',()=>{ try{ if(navigator.wakeLock&&!window.__wl){ navigator.wakeLock.request('screen').then(l=>{window.__wl=l; l.addEventListener('release',()=>{window.__wl=null;});}).catch(()=>{}); } }catch(e){} });
 
@@ -1079,7 +1307,7 @@ setInterval(()=>{
 /* ---------- Start ---------- */
 (async function init(){
   $('redir').textContent=REDIRECT;
-  if(!['alla','none'].concat(TAGS.map(t=>t.k)).includes(S.filter)) S.filter='alla';
+  if(!['alla','none','lokala'].concat(TAGS.map(t=>t.k)).includes(S.filter)) S.filter='alla';
   computeView(); resetNext(); renderFilters(); renderTabs(); renderGrid(); renderSaved();
   if(S.tracks.length) setNow(S.plName||'Spellista laddad',S.tracks.length+' låtar · redo');
   await handleRedirect();

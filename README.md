@@ -76,16 +76,14 @@ Client ID och inloggning sparas på enheten. Du behöver bara göra det här en 
 
 - **▶ SPELA** spelar låten med ramen. **■ STOPP** stoppar. **↘ FADE** tonar ut (se begränsningar nedan).
 - Tryck på en **grön** eller **röd** låt för att spela den. Tryck på en **blå** låt för att stoppa den.
-- **↺ Alla gröna** gör de låtar du ser på skärmen (aktuell flik, med aktuellt filter) gröna igen. Spelade låtar förblir röda när du byter flik eller filter.
-- **⏭ Auto: På/Av** startar nästa låt automatiskt när en låt är slut. Nästa låt är den som har vit ram på skärmen (alltså enligt aktuell flik och filter). Låtar som startats med snabbknapparna går inte vidare automatiskt.
-- **Snabbknapparna MÅL, UTVIS och SPELSTOPP** (ovanför SPELA) spelar nästa ospelade låt med den flaggan, oavsett vilken flik eller vilket filter du står i. Spelad låt blir röd, och nästa tryck spelar nästa låt med flaggan. Är alla spelade börjar de om från den första.
+- **↺ Alla gröna** gör alla låtar i den flik du står på gröna igen. När du byter flik blir alla låtar i den fliken gröna.
 - **⏱ Sätt cue här** sparar nuvarande position i låten som startpunkt.
 
 **Flaggor och filter**
 
-Varje låt kan flaggas som **Start**, **Uppvärm**, **Paus**, **Mål**, **Utvis** eller **SpelStopp**. Flaggan syns som en liten färgad etikett på knappen. Raden högst upp filtrerar spellistan:
+Varje låt kan flaggas som **Uppvärm**, **Paus**, **Mål** eller **Utvis**. Flaggan syns som en liten färgad etikett på knappen. Raden högst upp filtrerar spellistan:
 
-- **Alla** visar hela spellistan, **Start / Uppvärm / Paus / Mål / Utvis / SpelStopp** visar bara låtar med den flaggan och **Oflaggade** visar låtar som saknar flagga. Siffran är antal låtar.
+- **Alla** visar hela spellistan, **Uppvärm / Paus / Mål / Utvis** visar bara låtar med den flaggan och **Oflaggade** visar låtar som saknar flagga. Siffran är antal låtar.
 - Spellistan kan alltså vara blandad. Du behöver inte sortera den i Spotify, eftersom filtret samlar låtarna åt dig.
 - Visar ett filter fler än 30 låtar delas de upp på flikarna 1, 2, 3 och så vidare (30 per flik).
 - När du byter filter blir alla låtar gröna igen.
@@ -95,7 +93,7 @@ Varje låt kan flaggas som **Start**, **Uppvärm**, **Paus**, **Mål**, **Utvis*
 Tryck ✎ Redigera. Då visas en rad med val under knapparna: **Tryck på låt:**
 
 - **Ställ in cue:** tryck på en låt och skriv startpunkt, till exempel `0:42.5`. Finjustera med −1 s, −0,5, +0,5 och +1 s.
-- **Start / Uppvärm / Paus / Mål / Utvis / SpelStopp:** välj en flagga och tryck sedan på de låtar som ska ha den. Varje tryck flaggar direkt, så du kan flagga många låtar snabbt. Byt flagga när du vill.
+- **Uppvärm / Paus / Mål / Utvis:** välj en flagga och tryck sedan på de låtar som ska ha den. Varje tryck flaggar direkt, så du kan flagga många låtar snabbt. Byt flagga när du vill.
 - **Ta bort flagga:** tryck på låtar som ska bli oflaggade.
 - Tryck på en **flik** för att ge den ett namn, till exempel `Efter mål`. Flik-namnen sparas separat för varje filter.
 - Tryck ✎ Redigera igen för att gå tillbaka till spelläget. Först då uppdateras listan efter det filter som är valt.
@@ -107,6 +105,14 @@ Cue-punkter, flaggor och flik-namn sparas **separat för varje spellista** på e
 **Säkerhetskopia:** under ⚙ → *4. Säkerhetskopia* kan du **Exportera** cue-punkter, flaggor och flik-namn för den spellista som är laddad och **Importera** dem igen, till exempel på en ny enhet.
 
 ---
+
+## Nytt: snabbare cue, Auto, snabbknappar och lokala låtar
+
+- **Cue med skrubbning:** gå in i **✎ Redigera**, välj **Ställ in cue** och tryck på låten. Tryck **▶ Lyssna**, dra i reglaget (du hör var du är medan du drar) och tryck **✓ Sätt cue här** där låten ska starta. Finjustera med −5 s, −1 s, −0,1 och +0,1, +1 s, +5 s. **▶ Provkör från cue** startar från den sparade cue-punkten. Den gröna markeringen i reglaget visar var cue ligger. Du kan också skriva tiden för hand.
+- **⏭ Auto: På/Av** startar nästa låt när en låt är slut. Nästa låt är den med vit ram, alltså enligt aktuell flik och filter. Låtar från snabbknapparna går inte vidare automatiskt.
+- **Spelade låtar** förblir röda när du byter flik eller filter. **↺ Alla gröna** gör bara de låtar du ser på skärmen gröna igen.
+- **Snabbknapparna MÅL, UTVIS och SPELSTOPP** (ovanför SPELA) spelar nästa ospelade låt med den flaggan, oavsett vilken flik eller vilket filter du står i. Är alla spelade börjar de om från den första.
+- **Lokala låtar:** tryck **＋ Lokala låtar** och välj ljudfiler (mp3, m4a, wav m.fl.) från enheten. De sparas i webbläsaren på just den enheten och visas under filterknappen **📁 Lokala**, som har egna flikar med 30 knappar. De fungerar som vanliga låtar: cue, flaggor, Auto, snabbknappar och Fade. De spelas direkt i appen och kräver inte Spotify. Lokala låtar ligger också med i **Alla**. Vill du ta bort en lokal låt öppnar du cue-fönstret i redigeringsläget och trycker **Ta bort låten**. Lokala låtar följer inte med när du exporterar, så lägg till dem på nytt på en ny enhet.
 
 ## Begränsningar
 
